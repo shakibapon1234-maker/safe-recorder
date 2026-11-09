@@ -8,9 +8,14 @@
   let analyser = null, animFrame = null;
   const msg = (t) => { $('msg').textContent = t || ''; };
 
+  // Supports HH:MM:SS format cleanly for 1+ hour tutorials
   const formatTime = (totalSec) => {
-    const m = Math.floor(totalSec / 60);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
     const s = totalSec % 60;
+    if (h > 0) {
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
@@ -70,7 +75,14 @@
 
   async function startCapture() {
     if (capStream) return;
-    capStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: cfg.fps }, audio: true });
+    capStream = await navigator.mediaDevices.getDisplayMedia({
+      video: {
+        frameRate: { ideal: cfg.fps, max: cfg.fps },
+        width: { ideal: 1920, max: 3840 },
+        height: { ideal: 1080, max: 2160 }
+      },
+      audio: true
+    });
     vid = document.createElement('video');
     vid.muted = true;
     vid.srcObject = new MediaStream(capStream.getVideoTracks());
@@ -357,14 +369,6 @@
         blurOn: blurOn,
         muted: audioMuted
       });
-
-      window.api.showToast({
-        type: 'warn',
-        title: 'রেকর্ডিং পজ করা হয়েছে (Paused)',
-        sub: 'পুনরায় চালু করতে ▶️ বা Ctrl+Alt+P চাপুন',
-        duration: 2500,
-        icon: '⏸️'
-      });
     } else if (recorder.state === 'paused') {
       recorder.resume();
       isRecPaused = false;
@@ -378,14 +382,6 @@
         time: formatTime(recSeconds),
         blurOn: blurOn,
         muted: audioMuted
-      });
-
-      window.api.showToast({
-        type: 'blue',
-        title: 'রেকর্ডিং চালু হয়েছে (Resumed)',
-        sub: 'রেকর্ডিং পুনরায় শুরু হয়েছে',
-        duration: 2000,
-        icon: '▶️'
       });
     }
   }
@@ -454,15 +450,6 @@
 
     // 4. Update floating HUD bar (turns red with crossed-out mic icon)
     window.api.updateRecHud({ muted: audioMuted });
-
-    // 5. Show unmistakable floating toast
-    window.api.showToast({
-      type: audioMuted ? 'warn' : 'blue',
-      title: audioMuted ? '🔇 অডিও মিউট করা হয়েছে (Audio Muted)' : '🎙️ অডিও সক্রিয় (Audio Active)',
-      sub: audioMuted ? 'রেকর্ডিংয়ে কোনো সাউন্ড রেকর্ড হবে না' : 'মাইক্রোফোন ও সাউন্ড স্বাভাবিক আছে',
-      duration: 2500,
-      icon: audioMuted ? '🔇' : '🎙️'
-    });
 
     setTimeout(() => msg(''), 3000);
   }

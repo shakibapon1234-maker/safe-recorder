@@ -13,6 +13,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      pointer-events: none; /* Empty/transparent regions pass clicks through to desktop */
     }
 
     /* Windows / Steam Recording floating bar */
@@ -20,30 +21,33 @@
       display: none;
       align-items: center;
       gap: 10px;
-      background: rgba(15, 23, 42, 0.95);
-      border: 1.5px solid rgba(239, 68, 68, 0.7);
+      background: rgba(15, 23, 42, 0.96);
+      border: 1.5px solid rgba(239, 68, 68, 0.75);
       box-shadow: 0 8px 30px rgba(0, 0, 0, 0.65), 0 0 18px rgba(239, 68, 68, 0.35);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border-radius: 9999px;
-      padding: 7px 16px;
+      padding: 7px 18px;
       color: white;
-      cursor: default;
+      cursor: move; /* Drag anywhere on empty space of bar */
       transition: all 0.2s ease;
       z-index: 5;
+      pointer-events: auto; /* Active bar receives mouse events */
+      -webkit-app-region: drag; /* Can be dragged across screen */
     }
     #recBar.show {
       display: flex;
     }
     #recBar.is-paused {
-      border-color: rgba(245, 158, 11, 0.8);
-      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.65), 0 0 18px rgba(245, 158, 11, 0.4);
+      border-color: rgba(245, 158, 11, 0.85);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.65), 0 0 18px rgba(245, 158, 11, 0.45);
     }
 
     .rec-badge {
       display: flex;
       align-items: center;
       gap: 6px;
+      -webkit-app-region: no-drag;
     }
     .red-dot {
       width: 12px;
@@ -77,15 +81,17 @@
       font-size: 15px;
       font-weight: 700;
       color: #ffffff;
-      min-width: 48px;
+      min-width: 68px; /* Cleanly supports HH:MM:SS for 1+ hour tutorials */
       text-align: center;
       letter-spacing: 0.5px;
+      -webkit-app-region: no-drag;
     }
 
     .sep {
       width: 1px;
       height: 18px;
       background: rgba(255, 255, 255, 0.22);
+      -webkit-app-region: no-drag;
     }
 
     .blur-pill {
@@ -96,6 +102,7 @@
       background: rgba(59, 130, 246, 0.25);
       color: #93c5fd;
       border: 1px solid rgba(59, 130, 246, 0.5);
+      -webkit-app-region: no-drag;
     }
     .blur-pill.off {
       background: rgba(239, 68, 68, 0.25);
@@ -104,34 +111,40 @@
     }
 
     .hud-btn {
-      background: rgba(255, 255, 255, 0.12);
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.28);
       border-radius: 50%;
-      width: 30px;
-      height: 30px;
+      width: 32px;
+      height: 32px;
       display: flex;
       align-items: center;
       justify-content: center;
-      cursor: pointer;
-      font-size: 13px;
+      cursor: pointer !important;
+      font-size: 14px;
       color: white;
       transition: all 0.15s ease;
+      -webkit-app-region: no-drag; /* CRITICAL: ensures click events register immediately */
+      pointer-events: auto;
     }
     .hud-btn:hover {
-      transform: scale(1.12);
+      transform: scale(1.15);
+      filter: brightness(1.2);
+    }
+    .hud-btn:active {
+      transform: scale(0.92);
     }
 
     /* Pause / Resume button states */
     .hud-btn.pause-btn {
-      background: rgba(255, 255, 255, 0.15);
-      border-color: rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.18);
+      border-color: rgba(255, 255, 255, 0.35);
       color: #ffffff;
     }
     .hud-btn.pause-btn.paused {
       background: #10b981;
       border-color: #059669;
       color: #ffffff;
-      box-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.7);
       animation: pulse-resume 1.5s infinite;
     }
     @keyframes pulse-resume {
@@ -142,26 +155,26 @@
     /* Mute button states */
     .hud-btn.mic-btn {
       background: rgba(16, 185, 129, 0.25);
-      border-color: rgba(16, 185, 129, 0.5);
+      border-color: rgba(16, 185, 129, 0.55);
       color: #6ee7b7;
     }
     .hud-btn.mic-btn.muted {
       background: #ef4444;
       border-color: #dc2626;
       color: #ffffff;
-      box-shadow: 0 0 12px rgba(239, 68, 68, 0.7);
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.75);
     }
 
     /* Stop button */
     .hud-btn.stop {
-      background: rgba(239, 68, 68, 0.35);
-      border-color: rgba(239, 68, 68, 0.7);
+      background: rgba(239, 68, 68, 0.38);
+      border-color: rgba(239, 68, 68, 0.75);
       color: #fca5a5;
     }
     .hud-btn.stop:hover {
       background: #ef4444;
       color: white;
-      box-shadow: 0 0 12px rgba(239, 68, 68, 0.8);
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.85);
     }
 
     /* Toast Notification container */
@@ -184,6 +197,7 @@
       white-space: nowrap;
       cursor: default;
       z-index: 10;
+      pointer-events: auto;
     }
     #toastContainer.show {
       display: flex;
@@ -238,9 +252,9 @@
     <div class="timer" id="recTimer">00:00</div>
     <div class="sep"></div>
     <div class="blur-pill" id="hudBlur">🛡️ Blur ON</div>
-    <div class="hud-btn pause-btn" id="hudPause" title="পজ করুন / Pause (Ctrl+Alt+P)">⏸️</div>
-    <div class="hud-btn mic-btn" id="hudMute" title="মিউট / আনমিউট (Ctrl+Alt+M)">🎙️</div>
-    <div class="hud-btn stop" id="hudStop" title="রেকর্ড বন্ধ করুন (Ctrl+Alt+R)">⏹</div>
+    <button type="button" class="hud-btn pause-btn" id="hudPause" title="পজ করুন / Pause (Ctrl+Alt+P)">⏸️</button>
+    <button type="button" class="hud-btn mic-btn" id="hudMute" title="মিউট / আনমিউট (Ctrl+Alt+M)">🎙️</button>
+    <button type="button" class="hud-btn stop" id="hudStop" title="রেকর্ড বন্ধ করুন (Ctrl+Alt+R)">⏹</button>
   </div>
 
   <!-- Toast Notification -->
@@ -271,23 +285,21 @@
     let isRecording = false;
 
     window.api.onHudShowToast((data) => {
+      // Only show toast if not currently recording to keep HUD buttons undisturbed
+      if (isRecording) return;
+
       clearTimeout(toastTimer);
       toast.className = 'toast-' + (data.type || 'info');
       tIcon.textContent = data.icon || (data.type === 'blue' ? '🔷' : (data.type === 'warn' ? '⏸️' : 'ℹ️'));
       tTitle.textContent = data.title || '';
       tSub.textContent = data.sub || '';
 
-      if (isRecording) {
-        recBar.classList.remove('show');
-      }
       toast.classList.add('show');
 
       const dur = data.duration || 2500;
       toastTimer = setTimeout(() => {
         toast.classList.remove('show');
-        if (isRecording) {
-          recBar.classList.add('show');
-        } else {
+        if (!isRecording) {
           window.api.hideRecHud();
         }
       }, dur);
@@ -297,6 +309,7 @@
       if (data.active) {
         isRecording = true;
         recBar.classList.add('show');
+        toast.classList.remove('show'); // Ensure bar is fully unobstructed
 
         if (data.time) recTimer.textContent = data.time;
 
@@ -338,17 +351,23 @@
       }
     });
 
-    hudPause.addEventListener('click', () => {
+    // Instant click handlers for HUD buttons
+    function onPauseClick(e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
       window.api.hudPauseClicked();
-    });
-
-    hudStop.addEventListener('click', () => {
+    }
+    function onStopClick(e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
       window.api.hudStopClicked();
-    });
-
-    hudMute.addEventListener('click', () => {
+    }
+    function onMuteClick(e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
       window.api.hudMuteClicked();
-    });
+    }
+
+    hudPause.addEventListener('click', onPauseClick);
+    hudStop.addEventListener('click', onStopClick);
+    hudMute.addEventListener('click', onMuteClick);
   </script>
 </body>
 </html>

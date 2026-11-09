@@ -3,6 +3,10 @@ const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 
+// Ensure smooth background recording without frame dropping or timer throttling for long tutorials
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+
 let ffmpegPath = null;
 try { ffmpegPath = require('ffmpeg-static'); if (ffmpegPath) ffmpegPath = ffmpegPath.replace('app.asar', 'app.asar.unpacked'); } catch (e) {}
 
@@ -41,8 +45,8 @@ function createWin() {
 function getHudWin() {
   if (hudWin && !hudWin.isDestroyed()) return hudWin;
   const d = screen.getPrimaryDisplay();
-  const width = 480;
-  const height = 66;
+  const width = 500;
+  const height = 70;
   hudWin = new BrowserWindow({
     x: Math.round(d.bounds.x + (d.bounds.width - width) / 2),
     y: d.bounds.y + 14,
@@ -57,7 +61,7 @@ function getHudWin() {
     hasShadow: false,
     fullscreenable: false,
     show: false,
-    focusable: false, // Never steal focus from other apps
+    focusable: true, // focusable: true allows mouse clicks on buttons to register properly
     webPreferences: webPrefs
   });
   hudWin.setContentProtection(true);        // HUD is NEVER captured in the recording
@@ -98,7 +102,7 @@ function toggleOverlay() {
     overlay.close();
     overlay = null;
     showHudToast('warn', 'ব্লার পজ করা হয়েছে (Blur Paused)', 'ব্লার বন্ধ করা হয়েছে', 2500, '⏸️');
-    if (win) win.webContents.send('blur-overlay-cancelled');
+    if (win && !win.isDestroyed()) win.webContents.send('blur-overlay-cancelled');
     return;
   }
   openOverlay();
@@ -129,7 +133,7 @@ function openOverlay() {
     overlay = null;
   });
 
-  if (win) win.webContents.send('blur-overlay-opened');
+  if (win && !win.isDestroyed()) win.webContents.send('blur-overlay-opened');
 }
 
 function toMp4(src, dst, fps) {
@@ -191,13 +195,13 @@ app.whenReady().then(() => {
     hideHud();
   });
   ipcMain.on('hud-pause-clicked', () => {
-    if (win) win.webContents.send('hotkey', 'toggle-pause');
+    if (win && !win.isDestroyed()) win.webContents.send('hotkey', 'toggle-pause');
   });
   ipcMain.on('hud-stop-clicked', () => {
-    if (win) win.webContents.send('hotkey', 'toggle-rec');
+    if (win && !win.isDestroyed()) win.webContents.send('hotkey', 'toggle-rec');
   });
   ipcMain.on('hud-mute-clicked', () => {
-    if (win) win.webContents.send('hotkey', 'toggle-mute');
+    if (win && !win.isDestroyed()) win.webContents.send('hotkey', 'toggle-mute');
   });
 
   // Backward compatibility
@@ -219,7 +223,7 @@ app.whenReady().then(() => {
       overlay = null;
     }
     showHudToast('blue', 'ব্লার এরিয়া সেভ করা হয়েছে', `${boxes.length}টি এলাকা ব্লার করা হবে`, 2500);
-    if (win) {
+    if (win && !win.isDestroyed()) {
       win.webContents.send('boxes-updated', boxes);
       win.webContents.send('blur-status', { on: true, overlay: false });
     }
@@ -232,11 +236,11 @@ app.whenReady().then(() => {
     }
     // Blue/warn notification for blur paused when Escape is pressed
     showHudToast('warn', 'ব্লার পজ করা হয়েছে (Blur Paused)', 'Escape চেপে ব্লার বন্ধ করা হয়েছে', 2500, '⏸️');
-    if (win) win.webContents.send('blur-overlay-cancelled');
+    if (win && !win.isDestroyed()) win.webContents.send('blur-overlay-cancelled');
   });
 
   ipcMain.on('blur-overlay-opened', () => {
-    if (win) win.webContents.send('blur-status', { on: true, overlay: true });
+    if (win && !win.isDestroyed()) win.webContents.send('blur-status', { on: true, overlay: true });
   });
 
   ipcMain.handle('rec-start', () => {
@@ -284,12 +288,12 @@ app.whenReady().then(() => {
       if (name === 'blur-drag') {
         toggleOverlay();
       } else {
-        if (win) win.webContents.send('hotkey', name);
+        if (win && !win.isDestroyed()) win.webContents.send('hotkey', name);
       }
     });
     if (!ok) failed.push(k);
   }
-  if (failed.length && win) win.webContents.once('did-finish-load', () => win.webContents.send('hotkey-fail', failed));
+  if (failed.length && win && !win.isDestroyed()) win.webContents.once('did-finish-load', () => win.webContents.send('hotkey-fail', failed));
 });
 
 app.on('will-quit', () => {
