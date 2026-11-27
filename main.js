@@ -7,6 +7,12 @@ const { spawn } = require('child_process');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
+// Only one copy at a time (second launch from Start Menu just brings the first window forward)
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+app.on('second-instance', () => {
+  if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+});
+
 let ffmpegPath = null;
 try { ffmpegPath = require('ffmpeg-static'); if (ffmpegPath) ffmpegPath = ffmpegPath.replace('app.asar', 'app.asar.unpacked'); } catch (e) {}
 
@@ -80,6 +86,12 @@ function showHudToast(type, title, sub, duration = 2500, icon = '') {
 }
 
 function updateHudRec(data) {
+  // Also show the running time in the main window title / taskbar hover text
+  if (win && !win.isDestroyed()) {
+    if (data.active === false) win.setTitle('Safe Recorder');
+    else if (data.time) win.setTitle(`${data.paused ? '⏸' : '🔴'} ${data.time} — Safe Recorder`);
+    else if (data.paused !== undefined) win.setTitle(`${data.paused ? '⏸' : '🔴'} Safe Recorder`);
+  }
   // If overlay is open, don't show HUD
   if (overlay && data.active) return;
   const h = getHudWin();
@@ -136,11 +148,22 @@ function openOverlay() {
   if (win && !win.isDestroyed()) win.webContents.send('blur-overlay-opened');
 }
 
-function toMp4(src, dst, fps) {
+function sendSaveProgress(data) {
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('save-progress', data);
+    // Windows taskbar progress bar (works even if the app window is minimized)
+    if (data.phase === 'done') win.setProgressBar(-1);
+    else if (typeof data.pct === 'number') win.setProgressBar(Math.min(0.99, data.pct / 100));
+    else win.setProgressBar(2); // indeterminate
+  }
+}
+
+function toMp4(src, dst, fps, totalSec) {
   return new Promise((resolve) => {
     if (!ffmpegPath) return resolve(false);
     const args = [
-      '-y', '-loglevel', 'error',
+      '-y', '-loglevel', 'error', '-nostats',
+      '-progress', 'pipe:1',
       '-i', src,
       '-r', String(fps),
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
@@ -150,6 +173,25 @@ function toMp4(src, dst, fps) {
       dst
     ];
     const p = spawn(ffmpegPath, args);
+    const startedAt = Date.now();
+    let buf = '';
+    p.stdout.on('data', (d) => {
+      buf += d.toString();
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop();
+      for (const line of lines) {
+        const m = line.match(/^out_time_(?:us|ms)=(\d+)/);
+        if (!m) continue;
+        const doneSec = Number(m[1]) / 1e6;   // ffmpeg reports microseconds
+        if (totalSec > 0 && doneSec > 0) {
+          const frac = Math.min(0.99, doneSec / totalSec);
+          const elapsed = (Date.now() - startedAt) / 1000;
+          const eta = frac > 0.02 ? Math.max(0, Math.round(elapsed / frac - elapsed)) : null;
+          sendSaveProgress({ phase: 'convert', pct: Math.round(frac * 100), eta });
+        }
+      }
+    });
+    p.stderr.on('data', () => {});
     p.on('error', () => resolve(false));
     p.on('close', (code) => resolve(code === 0 && fs.existsSync(dst)));
   });
@@ -253,7 +295,7 @@ app.whenReady().then(() => {
     return recPath;
   });
   ipcMain.on('rec-chunk', (_e, buf) => { if (recStream) recStream.write(Buffer.from(buf)); });
-  ipcMain.handle('rec-stop', async (_e, convert, fps) => {
+  ipcMain.handle('rec-stop', async (_e, convert, fps, totalSec) => {
     if (overlay) {
       overlay.close();
       overlay = null;
@@ -261,10 +303,16 @@ app.whenReady().then(() => {
     if (!recStream) return { file: null };
     await new Promise((r) => recStream.end(r)); recStream = null;
     const webm = recPath;
-    if (!convert) return { file: webm, converted: false };
+    if (!convert) { showHudToast('blue', 'ভিডিও সেভ হয়েছে', path.basename(webm), 3500, '✅'); return { file: webm, converted: false }; }
     const mp4 = webm.replace(/\.webm$/, '.mp4');
-    const ok = await toMp4(webm, mp4, fps || 30);
-    if (ok) { try { fs.unlinkSync(webm); } catch (e) {} return { file: mp4, converted: true }; }
+    sendSaveProgress({ phase: 'convert', pct: totalSec > 0 ? 0 : null, eta: null });
+    const ok = await toMp4(webm, mp4, fps || 30, totalSec || 0);
+    sendSaveProgress({ phase: 'done', pct: ok ? 100 : null });
+    if (ok) {
+      try { fs.unlinkSync(webm); } catch (e) {}
+      showHudToast('blue', 'ভিডিও সেভ হয়েছে', path.basename(mp4), 3500, '✅');
+      return { file: mp4, converted: true };
+    }
     return { file: webm, converted: false, error: 'MP4 convert failed; WebM kept' };
   });
   ipcMain.handle('show-file', (_e, f) => { if (f) shell.showItemInFolder(f); });

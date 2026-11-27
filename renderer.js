@@ -19,6 +19,28 @@
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  // ---- Save progress bar ----
+  const fmtEta = (s) => (s >= 60 ? `${Math.floor(s / 60)} মিনিট ${s % 60} সেকেন্ড` : `${s} সেকেন্ড`);
+  function showSave(pct, eta) {
+    $('saveWrap').classList.add('show');
+    const fill = $('saveFill');
+    if (typeof pct === 'number') {
+      fill.classList.remove('indet');
+      fill.style.width = pct + '%';
+      $('savePct').textContent = pct + '%';
+      $('saveEta').textContent = eta != null ? `আনুমানিক বাকি: ${fmtEta(eta)}` : 'সময় হিসাব করা হচ্ছে...';
+    } else {
+      fill.classList.add('indet');
+      $('savePct').textContent = '';
+      $('saveEta').textContent = 'প্রস্তুত হচ্ছে...';
+    }
+  }
+  function hideSave() {
+    $('saveWrap').classList.remove('show');
+    $('saveFill').classList.remove('indet');
+    $('saveFill').style.width = '0%';
+  }
+
   function paintUI() {
     const isRecording = recorder && (recorder.state === 'recording' || recorder.state === 'paused');
     $('bRec').textContent = isRecording ? '⏹ রেকর্ড বন্ধ (Ctrl+Alt+R)' : '⏺ রেকর্ড শুরু (Ctrl+Alt+R)';
@@ -279,6 +301,7 @@
       };
 
       recorder.onstop = async () => {
+        const recordedSecs = recSeconds;   // needed for the save progress bar
         await chain;
         window.api.updateRecHud({ active: false });
         window.api.hideRecHud();
@@ -300,8 +323,10 @@
         recSeconds = 0;
         $('status').textContent = '⏳ ফাইল সেভ হচ্ছে...';
         msg(cfg.mp4 ? 'MP4 তৈরি হচ্ছে, একটু অপেক্ষা করুন...' : '');
+        if (cfg.mp4) showSave(null, null);
 
-        const r = await window.api.recStop(cfg.mp4, cfg.fps);
+        const r = await window.api.recStop(cfg.mp4, cfg.fps, recordedSecs);
+        hideSave();
         lastFile = r.file;
         $('bOpen').disabled = !lastFile;
         $('status').textContent = '⏹ প্রস্তুত';
@@ -544,6 +569,11 @@
       }
     });
 
+    window.api.onSaveProgress((d) => {
+      if (d.phase === 'done') return;
+      showSave(d.pct, d.eta);
+      if (typeof d.pct === 'number') $('status').textContent = `⏳ MP4 সেভ হচ্ছে ${d.pct}%`;
+    });
     window.api.onHotkeyFail((ks) => msg('এই হটকি অন্য প্রোগ্রাম ব্যবহার করছে: ' + ks.join(', ')));
     window.api.onBoxes((b) => { cfg.boxes = b; paintUI(); });
     window.api.onBlurStatus((s) => {

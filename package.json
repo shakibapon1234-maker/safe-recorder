@@ -6,7 +6,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win portable"
+    "build": "electron-builder --win nsis",
+    "build:portable": "electron-builder --win portable"
   },
   "dependencies": {
     "ffmpeg-static": "^5.3.0"
@@ -19,13 +20,27 @@
     "appId": "com.wfa.saferecorder",
     "productName": "Safe Recorder",
     "files": [
-      "**/*"
+      "**/*",
+      "!dist/**",
+      "!.git/**",
+      "!.vscode/**",
+      "!README.txt",
+      "!start-app.bat"
     ],
     "asarUnpack": [
       "node_modules/ffmpeg-static/**"
     ],
     "win": {
-      "target": "portable"
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Safe Recorder",
+      "deleteAppDataOnUninstall": false
     }
   }
 }
