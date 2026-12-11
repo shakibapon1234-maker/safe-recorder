@@ -10,11 +10,9 @@
       overflow: hidden;
       background: transparent;
       font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      pointer-events: none; /* Empty/transparent regions pass clicks through to desktop */
     }
+    /* Window is resized to exactly fit this box, so no invisible area blocks the screen below */
+    #stage { display: inline-block; padding: 14px; }
 
     /* Windows / Steam Recording floating bar */
     #recBar {
@@ -29,12 +27,11 @@
       border-radius: 9999px;
       padding: 7px 18px;
       color: white;
-      cursor: move; /* Drag anywhere on empty space of bar */
-      transition: all 0.2s ease;
+      cursor: grab; /* Drag from anywhere on the bar except the buttons */
       z-index: 5;
-      pointer-events: auto; /* Active bar receives mouse events */
-      -webkit-app-region: drag; /* Can be dragged across screen */
+      touch-action: none;
     }
+    #recBar.dragging { cursor: grabbing; }
     #recBar.show {
       display: flex;
     }
@@ -47,7 +44,6 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      -webkit-app-region: no-drag;
     }
     .red-dot {
       width: 12px;
@@ -84,14 +80,12 @@
       min-width: 68px; /* Cleanly supports HH:MM:SS for 1+ hour tutorials */
       text-align: center;
       letter-spacing: 0.5px;
-      -webkit-app-region: no-drag;
     }
 
     .sep {
       width: 1px;
       height: 18px;
       background: rgba(255, 255, 255, 0.22);
-      -webkit-app-region: no-drag;
     }
 
     .blur-pill {
@@ -102,7 +96,6 @@
       background: rgba(59, 130, 246, 0.25);
       color: #93c5fd;
       border: 1px solid rgba(59, 130, 246, 0.5);
-      -webkit-app-region: no-drag;
     }
     .blur-pill.off {
       background: rgba(239, 68, 68, 0.25);
@@ -123,8 +116,6 @@
       font-size: 14px;
       color: white;
       transition: all 0.15s ease;
-      -webkit-app-region: no-drag; /* CRITICAL: ensures click events register immediately */
-      pointer-events: auto;
     }
     .hud-btn:hover {
       transform: scale(1.15);
@@ -177,9 +168,19 @@
       box-shadow: 0 0 14px rgba(239, 68, 68, 0.85);
     }
 
+    .grip { color: rgba(255,255,255,0.4); font-size: 14px; letter-spacing: -2px; line-height: 1; }
+    .hud-btn.small { width: 24px; height: 24px; font-size: 15px; font-weight: 700; line-height: 1; }
+    .mini-only { display: none; }
+    #recBar.mini { gap: 8px; padding: 5px 10px 5px 12px; }
+    #recBar.mini .full-only { display: none; }
+    #recBar.mini .mini-only { display: flex; }
+    #recBar.mini .timer { min-width: 0; font-size: 13px; }
+    #recBar.mini .red-dot { width: 10px; height: 10px; }
+    #miniMute { font-size: 12px; display: none; }
+    #recBar.mini.is-muted #miniMute { display: inline; }
+
     /* Toast Notification container */
     #toastContainer {
-      position: absolute;
       display: none;
       align-items: center;
       gap: 12px;
@@ -243,18 +244,23 @@
   </style>
 </head>
 <body>
+  <div id="stage">
   <!-- Windows / Steam Recording Bar -->
   <div id="recBar">
+    <span class="grip full-only" title="টেনে সরান">⋮⋮</span>
     <div class="rec-badge" id="recBadge">
       <div class="red-dot" id="recDot"></div>
-      <span class="rec-label" id="recLabel">REC</span>
+      <span class="rec-label full-only" id="recLabel">REC</span>
     </div>
     <div class="timer" id="recTimer">00:00</div>
-    <div class="sep"></div>
-    <div class="blur-pill" id="hudBlur">🛡️ Blur ON</div>
-    <button type="button" class="hud-btn pause-btn" id="hudPause" title="পজ করুন / Pause (Ctrl+Alt+P)">⏸️</button>
-    <button type="button" class="hud-btn mic-btn" id="hudMute" title="মিউট / আনমিউট (Ctrl+Alt+M)">🎙️</button>
-    <button type="button" class="hud-btn stop" id="hudStop" title="রেকর্ড বন্ধ করুন (Ctrl+Alt+R)">⏹</button>
+    <span id="miniMute" class="mini-only">🔇</span>
+    <div class="sep full-only"></div>
+    <div class="blur-pill full-only" id="hudBlur">🛡️ Blur ON</div>
+    <button type="button" class="hud-btn pause-btn full-only" id="hudPause" title="পজ করুন / Pause (Ctrl+Alt+P)">⏸️</button>
+    <button type="button" class="hud-btn mic-btn full-only" id="hudMute" title="মিউট / আনমিউট (Ctrl+Alt+M)">🎙️</button>
+    <button type="button" class="hud-btn stop full-only" id="hudStop" title="রেকর্ড বন্ধ করুন (Ctrl+Alt+R)">⏹</button>
+    <button type="button" class="hud-btn small full-only" id="hudMin" title="বার ছোট করুন (Ctrl+Alt+H)">–</button>
+    <button type="button" class="hud-btn small mini-only" id="hudExpand" title="বড় করুন (Ctrl+Alt+H)">+</button>
   </div>
 
   <!-- Toast Notification -->
@@ -265,6 +271,7 @@
       <span class="toast-sub" id="tSub">Blur Active</span>
     </div>
   </div>
+  </div><!-- /stage -->
 
   <script>
     let toastTimer = null;
@@ -283,6 +290,31 @@
     const hudStop = document.getElementById('hudStop');
 
     let isRecording = false;
+    const stage = document.getElementById('stage');
+    const hudMin = document.getElementById('hudMin');
+    const hudExpand = document.getElementById('hudExpand');
+    let minimized = false;
+    try { minimized = localStorage.getItem('hudMini') === '1'; } catch (e) {}
+    recBar.classList.toggle('mini', minimized);
+
+    function setMinimized(v) {
+      minimized = v;
+      recBar.classList.toggle('mini', v);
+      try { localStorage.setItem('hudMini', v ? '1' : '0'); } catch (e) {}
+    }
+
+    // Keep the OS window exactly as big as what is visible
+    let fitQueued = false;
+    function fit() {
+      if (fitQueued) return;
+      fitQueued = true;
+      requestAnimationFrame(() => {
+        fitQueued = false;
+        const r = stage.getBoundingClientRect();
+        if (r.width > 20 && r.height > 20) window.api.hudResize(Math.ceil(r.width), Math.ceil(r.height));
+      });
+    }
+    new ResizeObserver(fit).observe(stage);
 
     window.api.onHudShowToast((data) => {
       // Only show toast if not currently recording to keep HUD buttons undisturbed
@@ -306,7 +338,10 @@
     });
 
     window.api.onHudUpdateRec((data) => {
-      if (data.active) {
+      if (data.active === false) {
+        isRecording = false;
+        recBar.classList.remove('show');
+      } else {
         isRecording = true;
         recBar.classList.add('show');
         toast.classList.remove('show'); // Ensure bar is fully unobstructed
@@ -318,36 +353,34 @@
           if (data.paused) {
             recBar.classList.add('is-paused');
             recDot.className = 'red-dot paused';
-            recLabel.className = 'rec-label paused';
+            recLabel.className = 'rec-label full-only paused';
             recLabel.textContent = 'PAUSED';
             hudPause.textContent = '▶️';
-            hudPause.className = 'hud-btn pause-btn paused';
+            hudPause.className = 'hud-btn pause-btn full-only paused';
             hudPause.title = 'চালু করুন / Resume (Ctrl+Alt+P)';
           } else {
             recBar.classList.remove('is-paused');
             recDot.className = 'red-dot';
-            recLabel.className = 'rec-label';
+            recLabel.className = 'rec-label full-only';
             recLabel.textContent = 'REC';
             hudPause.textContent = '⏸️';
-            hudPause.className = 'hud-btn pause-btn';
+            hudPause.className = 'hud-btn pause-btn full-only';
             hudPause.title = 'পজ করুন / Pause (Ctrl+Alt+P)';
           }
         }
 
         if (data.blurOn !== undefined) {
           hudBlur.textContent = data.blurOn ? '🛡️ Blur ON' : '⚠ Blur OFF';
-          hudBlur.className = 'blur-pill ' + (data.blurOn ? '' : 'off');
+          hudBlur.className = 'blur-pill full-only ' + (data.blurOn ? '' : 'off');
         }
 
         // Muted state
         if (data.muted !== undefined) {
           hudMute.textContent = data.muted ? '🔇' : '🎙️';
-          hudMute.className = 'hud-btn mic-btn ' + (data.muted ? 'muted' : '');
+          hudMute.className = 'hud-btn mic-btn full-only ' + (data.muted ? 'muted' : '');
+          recBar.classList.toggle('is-muted', !!data.muted);
           hudMute.title = data.muted ? 'আনমিউট করুন (Ctrl+Alt+M) [মিউট আছে]' : 'মিউট করুন (Ctrl+Alt+M) [মাইক চালু]';
         }
-      } else {
-        isRecording = false;
-        recBar.classList.remove('show');
       }
     });
 
@@ -364,6 +397,27 @@
       if (e) { e.preventDefault(); e.stopPropagation(); }
       window.api.hudMuteClicked();
     }
+
+    // ---- Drag (manual, reliable on transparent frameless windows) ----
+    let drag = null;
+    recBar.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      drag = { x: e.screenX, y: e.screenY };
+      recBar.setPointerCapture(e.pointerId);
+      recBar.classList.add('dragging');
+      window.api.hudDragStart();
+    });
+    recBar.addEventListener('pointermove', (e) => {
+      if (drag) window.api.hudDragMove(e.screenX - drag.x, e.screenY - drag.y);
+    });
+    const endDrag = () => { drag = null; recBar.classList.remove('dragging'); };
+    recBar.addEventListener('pointerup', endDrag);
+    recBar.addEventListener('pointercancel', endDrag);
+    recBar.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) setMinimized(!minimized); });
+
+    hudMin.addEventListener('click', () => setMinimized(true));
+    hudExpand.addEventListener('click', () => setMinimized(false));
+    window.api.onHudToggleMin(() => setMinimized(!minimized));
 
     hudPause.addEventListener('click', onPauseClick);
     hudStop.addEventListener('click', onStopClick);

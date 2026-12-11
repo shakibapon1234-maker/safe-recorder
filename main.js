@@ -85,7 +85,10 @@ function showHudToast(type, title, sub, duration = 2500, icon = '') {
   h.webContents.send('hud-show-toast', { type, title, sub, duration, icon });
 }
 
+let lastRec = { active: false };
 function updateHudRec(data) {
+  if (data.active === false) lastRec = { active: false };
+  else lastRec = Object.assign({}, lastRec, data);
   // Also show the running time in the main window title / taskbar hover text
   if (win && !win.isDestroyed()) {
     if (data.active === false) win.setTitle('Safe Recorder');
@@ -143,6 +146,7 @@ function openOverlay() {
   });
   overlay.on('closed', () => {
     overlay = null;
+    if (lastRec.active) updateHudRec(lastRec);   // bring the REC bar back after blur editing
   });
 
   if (win && !win.isDestroyed()) win.webContents.send('blur-overlay-opened');
@@ -236,6 +240,27 @@ app.whenReady().then(() => {
   ipcMain.on('hide-rec-hud', () => {
     hideHud();
   });
+  // HUD: fit window to bar, and drag it (clamped so it can't be lost off-screen)
+  let hudDragStart = null;
+  ipcMain.on('hud-resize', (_e, w, h) => {
+    if (!hudWin || hudWin.isDestroyed()) return;
+    w = Math.max(40, Math.min(900, Math.round(w)));
+    h = Math.max(30, Math.min(300, Math.round(h)));
+    const b = hudWin.getBounds();
+    if (b.width === w && b.height === h) return;
+    const cx = b.x + b.width / 2;
+    hudWin.setBounds({ x: Math.round(cx - w / 2), y: b.y, width: w, height: h });
+  });
+  ipcMain.on('hud-drag-start', () => {
+    if (hudWin && !hudWin.isDestroyed()) hudDragStart = hudWin.getBounds();
+  });
+  ipcMain.on('hud-drag-move', (_e, dx, dy) => {
+    if (!hudDragStart || !hudWin || hudWin.isDestroyed()) return;
+    const wa = screen.getDisplayNearestPoint({ x: hudDragStart.x + dx, y: hudDragStart.y + dy }).workArea;
+    const x = Math.min(Math.max(Math.round(hudDragStart.x + dx), wa.x), wa.x + wa.width - hudDragStart.width);
+    const y = Math.min(Math.max(Math.round(hudDragStart.y + dy), wa.y), wa.y + wa.height - hudDragStart.height);
+    hudWin.setBounds({ x, y, width: hudDragStart.width, height: hudDragStart.height });
+  });
   ipcMain.on('hud-pause-clicked', () => {
     if (win && !win.isDestroyed()) win.webContents.send('hotkey', 'toggle-pause');
   });
@@ -264,7 +289,8 @@ app.whenReady().then(() => {
       overlay.close();
       overlay = null;
     }
-    showHudToast('blue', 'ব্লার এরিয়া সেভ করা হয়েছে', `${boxes.length}টি এলাকা ব্লার করা হবে`, 2500);
+    if (lastRec.active) updateHudRec(lastRec);
+    else showHudToast('blue', 'ব্লার এরিয়া সেভ করা হয়েছে', `${boxes.length}টি এলাকা ব্লার করা হবে`, 2500);
     if (win && !win.isDestroyed()) {
       win.webContents.send('boxes-updated', boxes);
       win.webContents.send('blur-status', { on: true, overlay: false });
@@ -328,13 +354,16 @@ app.whenReady().then(() => {
     'CommandOrControl+Alt+R': 'toggle-rec',
     'CommandOrControl+Alt+P': 'toggle-pause',
     'CommandOrControl+Alt+B': 'blur-drag',
-    'CommandOrControl+Alt+M': 'toggle-mute'
+    'CommandOrControl+Alt+M': 'toggle-mute',
+    'CommandOrControl+Alt+H': 'hud-minimize'
   };
   const failed = [];
   for (const [k, name] of Object.entries(keys)) {
     const ok = globalShortcut.register(k, () => {
       if (name === 'blur-drag') {
         toggleOverlay();
+      } else if (name === 'hud-minimize') {
+        if (hudWin && !hudWin.isDestroyed()) hudWin.webContents.send('hud-toggle-min');
       } else {
         if (win && !win.isDestroyed()) win.webContents.send('hotkey', name);
       }
