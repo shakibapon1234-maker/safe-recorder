@@ -225,8 +225,8 @@
           audio: {
             deviceId: cfg.micDevice ? { exact: cfg.micDevice } : undefined,
             echoCancellation: false,
-            noiseSuppression: true,
-            autoGainControl: true
+            noiseSuppression: cfg.ns !== false,
+            autoGainControl: cfg.agc !== false
           }
         };
         micStream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -515,6 +515,10 @@
     $('cM').checked = cfg.mic !== false;
     $('cS').checked = cfg.sys !== false;
     $('cP').checked = cfg.mp4 !== false;
+    $('cNs').checked = cfg.ns !== false;
+    $('cAgc').checked = cfg.agc !== false;
+    $('cNs').onchange = (e) => save({ ns: e.target.checked });
+    $('cAgc').onchange = (e) => save({ agc: e.target.checked });
 
     $('bRec').onclick = toggleRec;
     $('bPause').onclick = togglePause;

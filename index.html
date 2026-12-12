@@ -53,6 +53,11 @@ small{color:#9fb3d9}label{display:flex;gap:6px;align-items:center;cursor:pointer
   <div class="meter-header"><span id="meterLabel">🎙️ অডিও লেভেল ইন্ডিকেটর (Active)</span><span id="meterText">0%</span></div>
   <div class="meter-bar"><div id="audioLevel"></div></div>
 </div>
+<div class="meter-wrap" id="atBox">
+  <div class="row"><label><input type="checkbox" id="cNs"> নয়েজ সাপ্রেশন</label><label><input type="checkbox" id="cAgc"> অটো গেইন (AGC)</label></div>
+  <div class="row"><button id="bTest">🎧 মাইক টেস্ট (৩ সেকেন্ড)</button></div>
+  <div id="atMsg" style="font-size:13px;color:#ffd24d;min-height:18px"></div><div id="atOut"></div>
+</div>
 <div class="row"><button id="bPath">📁 সেভ লোকেশন বাছুন</button><button id="bOpen" disabled>📁 শেষ ফাইল দেখুন</button></div>
 <small id="pathInfo">ডিফল্ট: Videos\SafeRecorder</small></div>
-<script src="compositor.js"></script><script src="renderer.js"></script></body></html>
+<script src="compositor.js"></script><script src="renderer.js"></script><script src="audiotest.js"></script></body></html>
